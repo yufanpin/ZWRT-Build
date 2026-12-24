@@ -1,5 +1,5 @@
 #!/bin/sh
-# Design 主题本地覆盖：只注册主题并保留已选主题，首次启动默认主题由 Lusion 脚本设置。
+# Design 主题本地覆盖：只注册主题并保留已选主题，首次启动默认主题由 MaoFan 脚本设置。
 
 if ! uci -q get luci.themes.Design >/dev/null 2>&1; then
 	uci set luci.themes.Design=/luci-static/design

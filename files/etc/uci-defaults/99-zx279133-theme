@@ -1,11 +1,11 @@
 #!/bin/sh
-# ZX279133 上游脚本会在首次启动强制选择 Design；本仓库默认使用 Lusion。
-# 保留用户已选主题，仅在当前默认为空或仍指向已移除的 Bootstrap 时切到 Lusion。
+# ZX279133 上游脚本会在首次启动强制选择 Design；本仓库默认使用 MaoFan。
+# 保留用户已选主题，仅在当前为空、仍指向已移除的 Bootstrap、或仍是旧默认 Lusion 时切到 MaoFan。
 
 current="$(uci -q get luci.main.mediaurlbase)"
 case "$current" in
-	""|"/luci-static/bootstrap")
-		uci set luci.main.mediaurlbase=/luci-static/lusion
+	""|"/luci-static/bootstrap"|"/luci-static/lusion")
+		uci set luci.main.mediaurlbase=/luci-static/maofan
 		uci commit luci
 		;;
 esac

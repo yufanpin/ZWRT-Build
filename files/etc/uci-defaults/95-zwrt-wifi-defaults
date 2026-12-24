@@ -1,0 +1,45 @@
+#!/bin/sh
+# 首次启动统一设置所有主无线接口的 SSID 与密码（仅成功执行一次，之后用户修改不会被覆盖）。
+# 如需更换：改这里的 SSID / KEY 后重新编译刷机，或在 LuCI「网络 → 无线」里手动修改。
+#
+# 时机说明：本脚本在 /etc/init.d/boot 中于 /sbin/kmodloader 之后执行，此时无线驱动已加载。
+# 若 /etc/config/wireless 还没有 wifi-iface（首启早于 hotplug 生成配置的竞态），
+# 这里主动调用 /sbin/wifi config 生成一次，确保首次启动即可生效；
+# 极端情况下仍生成失败则返回非 0 被 uci-defaults 保留，下次启动自动重试。
+
+SSID='Superman'
+KEY='@1234567890'
+
+get_sections() {
+	uci -q show wireless 2>/dev/null | sed -n 's/^wireless\.\([^.=]*\)=wifi-iface$/\1/p'
+}
+
+sections="$(get_sections)"
+if [ -z "$sections" ] && [ -x /sbin/wifi ]; then
+	/sbin/wifi config >/dev/null 2>&1 || true
+	sections="$(get_sections)"
+fi
+# 无线配置仍未生成：返回 1 保留脚本等待下次启动重试
+# （纯有线机型没有 wifi-iface，本脚本会一直保留并每次快速返回，无副作用）
+[ -n "$sections" ] || exit 1
+
+changed=0
+for sec in $sections; do
+	# 跳过 zmesh 的访客 / IoT / 额外 / 回程接口，只改主 AP
+	case "$sec" in
+		zmesh_guest_*|zmesh_iot_*|zmesh_extra_*|zmesh_bh_*) continue ;;
+	esac
+	[ "$(uci -q get "wireless.$sec.mode")" = "ap" ] || continue
+
+	dev="$(uci -q get "wireless.$sec.device")"
+	band="$(uci -q get "wireless.$dev.band")"
+	# 6GHz 频段不能用 psk2，统一用 sae（WPA3）；其余频段用 psk2 兼容老设备
+	if [ "$band" = "6g" ]; then enc="sae"; else enc="psk2"; fi
+
+	[ "$(uci -q get "wireless.$sec.ssid")" = "$SSID" ] || { uci set "wireless.$sec.ssid=$SSID"; changed=1; }
+	[ "$(uci -q get "wireless.$sec.encryption")" = "$enc" ] || { uci set "wireless.$sec.encryption=$enc"; changed=1; }
+	[ "$(uci -q get "wireless.$sec.key")" = "$KEY" ] || { uci set "wireless.$sec.key=$KEY"; changed=1; }
+done
+
+[ "$changed" = 1 ] && uci commit wireless
+exit 0

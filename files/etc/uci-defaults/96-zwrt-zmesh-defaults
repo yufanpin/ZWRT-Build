@@ -1,0 +1,19 @@
+#!/bin/sh
+# 首次启动把 ZMesh 组网 SSID / 密码设为与主 WiFi 一致（Superman / @1234567890）。
+# 文件名 96- 排在 zmesh 自带 90-zmesh-migrate 之后，确保覆盖从旧 zte_mesh 迁移来的值。
+# ZMesh 的 sync-local-wifi 会用这里的 ssid / passphrase 同步主无线接口，两处保持一致。
+
+SSID='Superman'
+KEY='@1234567890'
+
+if uci -q get zmesh.global >/dev/null 2>&1; then
+	changed=0
+	[ "$(uci -q get zmesh.global.ssid)" = "$SSID" ] || { uci set "zmesh.global.ssid=$SSID"; changed=1; }
+	[ "$(uci -q get zmesh.global.passphrase)" = "$KEY" ] || { uci set "zmesh.global.passphrase=$KEY"; changed=1; }
+	# 强制 smart_connect=1：sync-local-wifi 才会让所有频段都用同一个 ssid，
+	# 否则 smart_connect=0 时 5G/6G 会被自动加上 -5G / -5G2 / -6G 后缀
+	[ "$(uci -q get zmesh.global.smart_connect)" = "1" ] || { uci set zmesh.global.smart_connect='1'; changed=1; }
+	[ "$changed" = 1 ] && uci commit zmesh
+fi
+
+exit 0

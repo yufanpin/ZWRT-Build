@@ -1,20 +1,21 @@
 #!/bin/sh
-# Lusion 主题本地覆盖：注册主题；首次安装由 files/etc/config/luci 直接设为默认，
-# 仅在当前默认为空或仍指向已移除的 Bootstrap 时回退到 Lusion，避免升级覆盖用户选择。
+# 本文件覆盖 Lusion 主题包自带的同名脚本（上游脚本首次安装会无条件把 Lusion 设为默认）。
+# 本仓库默认主题为 MaoFan：确保注册 MaoFan，并在当前主题为空、或仍是已弃用的 Bootstrap、
+# 或仍是旧默认 Lusion 时切到 MaoFan；用户之后主动选择的其他主题不再被覆盖。
 
-if ! uci -q get luci.themes.Lusion >/dev/null 2>&1; then
-	uci set luci.themes.Lusion=/luci-static/lusion
-	uci commit luci
+if ! uci -q get luci.themes.Maofan >/dev/null 2>&1; then
+	uci set luci.themes.Maofan=/luci-static/maofan
 fi
 
 current="$(uci -q get luci.main.mediaurlbase)"
 case "$current" in
-	""|"/luci-static/bootstrap")
-		uci set luci.main.mediaurlbase=/luci-static/lusion
-		uci commit luci
+	""|"/luci-static/bootstrap"|"/luci-static/lusion")
+		uci set luci.main.mediaurlbase=/luci-static/maofan
 		;;
 esac
+uci -q commit luci
 
+# 保留 Lusion 主题运行所需的配置目录与配置节（用户日后切回 Lusion 时可用）
 [ -d /etc/lusion ] || mkdir -p /etc/lusion
 [ -f /etc/config/lusion ] || touch /etc/config/lusion
 

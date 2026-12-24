@@ -1,6 +1,6 @@
 config core main
 	option lang auto
-	option mediaurlbase /luci-static/lusion
+	option mediaurlbase /luci-static/maofan
 	option resourcebase /luci-static/resources
 	option ubuspath /ubus/
 

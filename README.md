@@ -222,6 +222,20 @@ immortalwrt-<版本号>-<时间戳>-zte-zx279133-star_sg350h-initramfs.itb
 
 默认管理地址 `192.168.1.1`，用户 `root`，密码按上游默认（空）。刷机有风险，务必保留原厂固件备份。
 
+**默认 WiFi（带无线的机型）**
+
+- SSID：`Superman`（2.4G 与 5G 同名；6GHz 频段若存在也使用同名，加密为 WPA3-SAE）
+- 密码：`@1234567890`（95 脚本写入时 2.4G / 5G 为 WPA2-PSK；若 ZMesh 启用并由 `zmeshd` 同步主接口，加密会变为其默认的 `sae-mixed`（WPA2/WPA3 混合），SSID 与密码不变）
+- 由 `files/etc/uci-defaults/95-zwrt-wifi-defaults` 在首次启动时写入，只在第一次成功执行后生效并自动删除；之后在 LuCI 里修改不会被覆盖。要换默认值就改该脚本里的 `SSID` / `KEY` 重新编译
+- 时序保障：`/etc/init.d/boot` 先跑 `/sbin/wifi config` 生成 `/etc/config/wireless`，再跑 `uci-defaults`。若首次开机时还没有 `wifi-iface`，脚本会在 kmodloader 之后主动调用 `/sbin/wifi config` 生成一次，确保首次启动就生效；极端情况下仍生成失败则返回非 0 被保留，下次启动自动重试，写入成功后才会删除
+- 纯有线光猫（如 `star_sg350h`、`f7005mv3`）没有无线接口，脚本找不到 `wifi-iface` 会保留在 `/etc/uci-defaults/` 中，每次启动快速返回，无任何副作用
+
+**ZMesh 组网**
+
+- `files/etc/uci-defaults/96-zwrt-zmesh-defaults` 首次启动把 `/etc/config/zmesh` 的 `global.ssid` / `global.passphrase` 设为与主 WiFi 相同（`Superman` / `@1234567890`），并强制 `smart_connect=1`（保证所有频段同 SSID，不追加 `-5G` 后缀），排在 zmesh 自带 `90-zmesh-migrate` 之后执行
+- ZMesh 的 `sync-local-wifi` 会用这两个值同步主无线接口（加密按其默认 `sae-mixed`），因此主 WiFi 与组网 SSID / 密码保持一致
+- 日后修改时建议在 LuCI 的 ZMesh 设置里修改 SSID / 密码，避免两边不一致被重新同步覆盖
+
 **G7615 V1 补充**：上游已恢复 PCIe/Wi-Fi 与 `sysupgrade.bin`，但 G7615 V1 目前仍属上游测试/未实机验证机型。刷前做好救砖准备，刷入后首次登录立即修改密码并保留一份 `sysupgrade -b` 的配置备份。
 
 ---
@@ -235,8 +249,8 @@ immortalwrt-<版本号>-<时间戳>-zte-zx279133-star_sg350h-initramfs.itb
 - **代理 / 网关**：`luci-app-prism`（轻量透明代理与 NPU TUN 控制器）、`luci-app-lumen`（纯 C 轻量网关）、EasyTier（`easytier` + `luci-app-easytier`，来自额外 feed）
 - **端口映射**：`natmap` + `luci-app-natmap`（全锥型 NAT 下的 TCP/UDP 端口映射，来自上游 packages/luci feed）
 - **工具**：`luci-app-ttyd`（Web 终端）
-- **主题**：仅保留 Design（`luci-theme-design`）、Vantage（`luci-theme-vantage` + `luci-app-vantage`）、Maofan（`luci-theme-maofan` + `luci-app-maofan` + `maofan-data` + `maofan-stun`）、Carbon（`luci-theme-carbon`，毛玻璃风格）、Lusion（`luci-theme-lusion`，毛玻璃风格，默认主题）；其他主题已显式禁用
-- **默认主题**：`files/etc/config/luci` 将 `/luci-static/lusion` 设为默认主题；`files/etc/uci-defaults/` 中覆盖的 Lusion、Design、Vantage、Carbon 与 `99-zx279133-theme` 脚本只负责注册主题和迁移失效的 Bootstrap 默认值，不会在首次启动或升级时覆盖当前有效主题
+- **主题**：仅保留 Design（`luci-theme-design`）、Vantage（`luci-theme-vantage` + `luci-app-vantage`）、Maofan（`luci-theme-maofan` + `luci-app-maofan` + `maofan-data` + `maofan-stun`，**默认主题**）、Carbon（`luci-theme-carbon`，毛玻璃风格）、Lusion（`luci-theme-lusion`，毛玻璃风格，可选）；其他主题已显式禁用
+- **默认主题**：`files/etc/config/luci` 将 `/luci-static/maofan` 设为默认主题；`files/etc/uci-defaults/85_luci-theme-lusion` 覆盖了 Lusion 主题包自带的同名脚本（原脚本会无条件把 Lusion 设为默认），现在只注册 MaoFan 并在当前主题为空、Bootstrap 或旧默认 Lusion 时切到 MaoFan；其余 Design、Vantage、Carbon 与 `99-zx279133-theme` 脚本只负责注册主题和迁移失效默认值，不会覆盖用户之后自行选择的主题
 - **排除 Bootstrap 主题**：上游 `luci`、`luci-light`、`default-settings` 及其中文包会通过依赖强制选入 `luci-theme-bootstrap`。`plugins.conf` 因此关闭这些元包，并显式保留 `luci-app-package-manager`、`rpcd-mod-rrdns`；原 `default-settings` 的时区、NTP、DNS 与中文软件源初始化脚本已原样放入 `files/etc/uci-defaults/99-default-settings*`
 - **中文界面**：`CONFIG_LUCI_LANG_zh_Hans=y`，已启用包的中文翻译自动编入；`files/etc/config/luci` 中 `lang` 为 `auto`，按浏览器语言自动选择
 
