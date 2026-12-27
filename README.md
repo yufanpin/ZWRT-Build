@@ -249,6 +249,7 @@ immortalwrt-<版本号>-<时间戳>-zte-zx279133-star_sg350h-initramfs.itb
 - **代理 / 网关**：`luci-app-prism`（轻量透明代理与 NPU TUN 控制器）、`luci-app-lumen`（纯 C 轻量网关）、EasyTier（`easytier` + `luci-app-easytier`，来自 `packages.extra.conf`）
 - **端口映射**：`natmap` + `luci-app-natmap`（全锥型 NAT 下的 TCP/UDP 端口映射，来自上游 packages/luci feed）
 - **工具**：`luci-app-ttyd`（Web 终端）
+- **内置 OAF 规则库**：`files/etc/sqm-npu/oaf.db` 内置整合特征库（ZOAF v2，428 应用 / 628 域名规则 / 156 特征签名，22,985 B），由 `yufanpin/zwrt-oaf` 私有仓库 CI 合并 ilxp/oaf + Heroicus + destan19 三源编译产出；`sqm-npu-policy` 的 `enable_oaf_db=1` 默认启用，刷机后智能 SQM 可直接按应用识别流控，无需再手动上传。该路径已声明为 conffiles，后续 sysupgrade 保留配置时会沿用设备现有版本
 - **固件在线更新**：`luci-app-zwrt-update`（从 `yufanpin/ZWRT-Build` 的 GitHub Releases 检测匹配当前机型的 sysupgrade 固件，校验 SHA-256 和镜像后在线刷入，默认保留配置；默认更新源由 `files/etc/config/zwrt_update` 指定，可在 LuCI「系统 → ZWRT 固件更新 → 更新源设置」修改）
 - **主题**：仅保留 Design（`luci-theme-design`）、Vantage（`luci-theme-vantage` + `luci-app-vantage`）、Maofan（`luci-theme-maofan` + `luci-app-maofan` + `maofan-data` + `maofan-stun`，**默认主题**）、Carbon（`luci-theme-carbon`，毛玻璃风格）、Lusion（`luci-theme-lusion`，毛玻璃风格，可选）；其他主题已显式禁用
 - **默认主题**：`files/etc/config/luci` 将 `/luci-static/maofan` 设为默认主题；`files/etc/uci-defaults/85_luci-theme-lusion` 覆盖了 Lusion 主题包自带的同名脚本（原脚本会无条件把 Lusion 设为默认），现在只注册 MaoFan 并在当前主题为空、Bootstrap 或旧默认 Lusion 时切到 MaoFan；其余 Design、Vantage、Carbon 与 `99-zx279133-theme` 脚本只负责注册主题和迁移失效默认值，不会覆盖用户之后自行选择的主题
