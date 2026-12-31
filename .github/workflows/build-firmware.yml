@@ -64,7 +64,7 @@ on:
         type: boolean
         default: false
       dev_zte_f7615mv3:
-        description: 'F7615MV3（仅 itb）'
+        description: 'F7615MV3'
         type: boolean
         default: false
       dev_zte_f7615mv30:
@@ -100,7 +100,7 @@ on:
         type: boolean
         default: false
       upstream_ref:
-        description: '上游 ref（留空用 vars.UPSTREAM_REF 或 next）'
+        description: '上游 ref（留空用 vars.UPSTREAM_REF 或 master）'
         required: false
         type: string
         default: ''
@@ -108,6 +108,12 @@ on:
 permissions:
   contents: write
   actions: write
+
+# 同一时间只允许一轮构建在跑：手动触发与定时任务重叠时后来的排队等待，
+# 避免两个 run 并发构建时，先结束那个 run 的 cleanup 把另一个 run 刚发的 Release 当成旧版本删掉
+concurrency:
+  group: build-firmware-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   # 先把勾选的机型汇总成一个矩阵
@@ -207,7 +213,7 @@ jobs:
       BUILD_DIR: /mnt/wrt
       TZ: Asia/Shanghai
       UPSTREAM_REPO: fxfall/ZWRT
-      UPSTREAM_REF: ${{ inputs.upstream_ref || vars.UPSTREAM_REF || 'next' }}
+      UPSTREAM_REF: ${{ inputs.upstream_ref || vars.UPSTREAM_REF || 'master' }}
       # ccache 加速：按内容校验编译器，避免每次 runner 重建工具链导致 mtime 变化使缓存失效
       CCACHE_COMPILERCHECK: content
       CCACHE_SLOPPINESS: file_macro,locale,time_macros
@@ -400,23 +406,55 @@ jobs:
           done < packages.extra.conf
           echo "[OK] 外部插件已放入 package/（已按仓库复用 clone）"
 
+      # 仓库 prebuilt/<包名>/ 下的预编译包目录（含 Makefile 与 files/）直接拷进 package/
+      - name: 追加预编译包（prebuilt/）
+        run: |
+          set -euo pipefail
+          cd "$BUILD_DIR/repo"
+          cfg="$GITHUB_WORKSPACE/cfg"
+          [ -d "$cfg/prebuilt" ] || { echo "[i] 无 prebuilt/，跳过"; exit 0; }
+          found=0
+          for d in "$cfg"/prebuilt/*/; do
+            [ -f "$d/Makefile" ] || continue
+            name=$(basename "$d")
+            rm -rf "package/$name"
+            cp -a "$d" "package/$name"
+            echo "[i] 预编译包 $name -> package/$name"
+            found=1
+          done
+          if [ "$found" = 0 ]; then
+            echo "[i] prebuilt/ 下没有带 Makefile 的包目录"
+          fi
+
       - name: 写入基础配置并锁定机型
         run: |
           set -euo pipefail
           cd "$BUILD_DIR/repo"
           # CONFIG_CCACHE 依赖 CONFIG_DEVEL，两行必须同时写入，否则 make defconfig 会静默清掉 CCACHE
+          # 上游 master 已把 ZX279132 拆成独立 subtarget（如 zte_g7615），
+          # 按机型的 Device profile 自动判断所属 subtarget，不能再写死 zx279133
+          SUBTARGET=$(find target/linux/zte/image -name '*.mk' -print0 | xargs -0 awk -v dev="$DEVICE" '
+            BEGIN { inblk=0; found=0 }
+            $0 ~ ("^define[[:space:]]+Device/" dev "[[:space:]]*$") { inblk=1; next }
+            inblk && /zx279132/ { found=1 }
+            inblk && /^endef/ { inblk=0 }
+            END { print (found ? "zx279132" : "zx279133") }
+          ')
+          echo "[i] 机型 ${DEVICE} -> subtarget ${SUBTARGET}"
+
           cat > .config <<EOF
           CONFIG_TARGET_zte=y
-          CONFIG_TARGET_zte_zx279133=y
-          CONFIG_TARGET_zte_zx279133_DEVICE_${DEVICE}=y
+          CONFIG_TARGET_zte_${SUBTARGET}=y
+          CONFIG_TARGET_zte_${SUBTARGET}_DEVICE_${DEVICE}=y
           CONFIG_LUCI_LANG_zh_Hans=y
           CONFIG_DEVEL=y
           CONFIG_CCACHE=y
           EOF
           make defconfig
-          grep -q "^CONFIG_TARGET_zte_zx279133_DEVICE_${DEVICE}=y" .config \
+          grep -q "^CONFIG_TARGET_zte_${SUBTARGET}_DEVICE_${DEVICE}=y" .config \
             || { echo "::error::机型 ${DEVICE} 未生效：名称拼错，或当前源码还没有这个机型（先 Sync fork）"; exit 1; }
-          echo "[OK] 机型: ${DEVICE}，默认包 $(grep -c '^CONFIG_PACKAGE_.*=y' .config) 个"
+          echo "SUBTARGET=${SUBTARGET}" >> "$GITHUB_ENV"
+          echo "[OK] 机型: ${DEVICE}（${SUBTARGET}），默认包 $(grep -c '^CONFIG_PACKAGE_.*=y' .config) 个"
 
       - name: 应用插件清单
         run: |
@@ -566,7 +604,7 @@ jobs:
           cd "$BUILD_DIR/repo"
           echo "=== df -h ==="; df -h / /mnt || true
           echo "=== du ==="; du -sh build_dir dl staging_dir bin 2>/dev/null || true
-          echo "=== 产物 ==="; find bin/targets/zte/zx279133 -maxdepth 1 -type f -printf '%s\t%p\n' 2>/dev/null | sort -n || true
+          echo "=== 产物 ==="; find "bin/targets/zte/${SUBTARGET:-zx279133}" -maxdepth 1 -type f -printf '%s\t%p\n' 2>/dev/null | sort -n || true
 
       - name: 收集产物
         if: ${{ !inputs.check_only }}
@@ -577,9 +615,10 @@ jobs:
           # 与「写入版本号」共用同一个时间戳；万一上一步没跑（不会发生，但兜一下）
           : "${STAMP:=$(date +%y%m%d-%H%M)}"
 
+          target_dir="bin/targets/zte/${SUBTARGET:?SUBTARGET 未设置}"
           mkdir -p upload
           shopt -s nullglob
-          files=(bin/targets/zte/zx279133/*.bin bin/targets/zte/zx279133/*.itb)
+          files=("$target_dir"/*.bin "$target_dir"/*.itb)
           if [ ${#files[@]} -eq 0 ]; then
             echo "::error::未找到固件产物，编译可能未真正完成"; exit 1
           fi
@@ -598,7 +637,7 @@ jobs:
             esac
           done
 
-          for f in bin/targets/zte/zx279133/*.manifest bin/targets/zte/zx279133/*.sha256sums; do
+          for f in "$target_dir"/*.manifest "$target_dir"/*.sha256sums; do
             [ -f "$f" ] && cp -v "$f" upload/
           done
           cp .config "upload/config-${DEVICE}.txt"
@@ -682,15 +721,11 @@ jobs:
             # G7615 V1 上游已恢复 PCIe/Wi-Fi 与 sysupgrade，但上游仍标注测试/未实机验证
             if [ "${DEVICE}" = "zte_g7615" ]; then
               echo
-              echo "> **G7615 V1 注意**：上游 \`next\` 已恢复 G7615 V1 的 PCIe/Wi-Fi 与 \`sysupgrade.bin\` 产出，修复了冷启动 PCIe AXI hang、WAN DHCP/端口同步与 PVT hwmon，并默认装配原生 MT7916 Wi-Fi（mt76）与 zte-meshd。上游目前仍将其标注为测试/未实机验证机型，刷机前请确认能自行救砖并保留原厂固件备份。"
+              echo "> **G7615 V1 注意**：上游 \`master\` 已恢复 G7615 V1 的 PCIe/Wi-Fi 与 \`sysupgrade.bin\` 产出，修复了冷启动 PCIe AXI hang、WAN DHCP/端口同步与 PVT hwmon，并默认装配原生 MT7916 Wi-Fi（mt76）与 zte-meshd。上游目前仍将其标注为测试/未实机验证机型，刷机前请确认能自行救砖并保留原厂固件备份。"
             fi
             if [ "${DEVICE}" = "zte_g7715v5" ]; then
               echo
               echo "> **G7715V5 注意**：本固件改用持久化 NAND UBI 布局（16 MiB kernel + 217 MiB UBI），会覆盖原厂 kernel2/rootfs2 等分区，已无原厂双系统后路，刷前务必备份原厂固件。Wi-Fi 7（QCN9224）驱动仍待上游修复。"
-            fi
-            if [ "${DEVICE}" = "zte_f7615mv3" ]; then
-              echo
-              echo "> **F7615MV3 注意**：当前为 Stage-1，仅产出内存引导的 \`initramfs.itb\`，不生成 \`sysupgrade.bin\`，暂不适合直接刷入 NAND。"
             fi
             echo
             echo "刷机有风险，务必确认机型匹配，并保留原厂固件备份；刷入后首次登录建议立刻修改密码。"
@@ -729,15 +764,17 @@ jobs:
   cleanup:
     name: 清理旧产物
     needs: [prepare, build]
-    if: ${{ always() && !inputs.check_only }}
+    # 必须带 !cancelled()：被取消的 run（如手动 run 跑着时把同时启动的定时 run 取消）
+    # 之前也会执行 always() 清理，会把另一个 run 刚发布的 Release 误删
+    if: ${{ always() && !cancelled() && !inputs.check_only }}
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # cleanup 没有 checkout，必须显式指定仓库，否则 gh release/cache 命令无法确定目标仓库
       GH_REPO: ${{ github.repository }}
-      KEEP_ART: '3'
-      KEEP_REL: '3'
+      KEEP_ART: '5'
+      KEEP_REL: '5'
       # 共享 dl + ccache 缓存只留最近 1 份（单份约 3~5G，远低于 10G 仓库缓存上限）
       KEEP_CACHE: '1'
       DEVICES: ${{ needs.prepare.outputs.devices }}
@@ -791,8 +828,12 @@ jobs:
               done
 
             # 2) Release：tag 形如 <device>-<yymmdd-HHMM>，连 tag 一起删
+            #    不能按 createdAt 排序：实测多个 Release 的 createdAt 会完全相同，平局导致刚发布的新版本被当成旧版删掉；
+            #    改按 tag 自带的构建时间戳排序，保证永远保留最新的 KEEP_REL 个
             jq -r --arg re "^${dev}-[0-9]{6}-[0-9]{4}$" --argjson k "$KEEP_REL" \
-              'sort_by(.createdAt) | reverse | map(select(.tagName | test($re))) | .[$k:] | .[].tagName' "$REL" |
+              'map(select(.tagName | test($re)))
+               | sort_by(.tagName | capture("-(?<ts>[0-9]{6}-[0-9]{4})$").ts)
+               | reverse | .[$k:] | .[].tagName' "$REL" |
             while read -r tag; do
               [ -n "$tag" ] || continue
               echo "  删 release $tag"
