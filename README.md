@@ -268,8 +268,8 @@ immortalwrt-<版本号>-<时间戳>-zte-zx279133-star_sg350h-initramfs.itb
 - **工具**：`luci-app-ttyd`（Web 终端）
 - **内置 OAF 规则库**：`files/etc/sqm-npu/oaf.db` 内置整合特征库（ZOAF v2，428 应用 / 628 域名规则 / 156 特征签名，22,985 B），由 `yufanpin/zwrt-oaf` 私有仓库 CI 合并 ilxp/oaf + Heroicus + destan19 三源编译产出；`sqm-npu-policy` 的 `enable_oaf_db=1` 默认启用，刷机后智能 SQM 可直接按应用识别流控，无需再手动上传。该路径已声明为 conffiles，后续 sysupgrade 保留配置时会沿用设备现有版本
 - **固件在线更新**：`luci-app-zwrt-update`（从 `yufanpin/ZWRT-Build` 的 GitHub Releases 检测匹配当前机型的 sysupgrade 固件，校验 SHA-256 和镜像后在线刷入，默认保留配置；默认更新源由 `files/etc/config/zwrt_update` 指定，可在 LuCI「系统 → ZWRT 固件更新 → 更新源设置」修改）
-- **主题**：仅保留 Design（`luci-theme-design`）、Maofan（`luci-theme-maofan` + `luci-app-maofan` + `maofan-data` + `maofan-stun`，**默认主题**）、Lusion（`luci-theme-lusion`，毛玻璃风格，可选）；Vantage 与 Carbon 跟随上游在 `plugins.conf` 禁用，其他主题已显式禁用
-- **默认主题**：`files/etc/config/luci` 将 `/luci-static/maofan` 设为默认主题；`files/etc/uci-defaults/85_luci-theme-lusion` 覆盖了 Lusion 主题包自带的同名脚本（原脚本会无条件把 Lusion 设为默认），现在只注册 MaoFan 并在当前主题为空、Bootstrap 或旧默认 Lusion 时切到 MaoFan；其余 Design、Lusion 与 `99-zx279133-theme` 脚本只负责注册主题和迁移失效默认值，不会覆盖用户之后自行选择的主题
+- **主题**：保留 Design（`luci-theme-design`）、Maofan（`luci-theme-maofan` + `luci-app-maofan` + `maofan-data` + `maofan-stun`）、Lusion（`luci-theme-lusion`，毛玻璃风格，**默认主题，与上游一致**）；Vantage 与 Carbon 跟随上游在 `plugins.conf` 禁用，其他主题已显式禁用
+- **默认主题**：`files/etc/config/luci` 使用上游默认的 `/luci-static/lusion`；`85_luci-theme-lusion` 与 `99-zx279133-theme` 仅注册主题并在当前主题为空或指向已移除的 Bootstrap 时回退到 Lusion，不会覆盖用户之后自行选择的主题；Maofan 作为可选主题保留
 - **排除 Bootstrap 主题**：上游 `luci`、`luci-light`、`default-settings` 及其中文包会通过依赖强制选入 `luci-theme-bootstrap`。`plugins.conf` 因此关闭这些元包，并显式保留 `luci-app-package-manager`、`rpcd-mod-rrdns`；原 `default-settings` 的时区、NTP、DNS 与中文软件源初始化脚本已原样放入 `files/etc/uci-defaults/99-default-settings*`
 - **中文界面**：`CONFIG_LUCI_LANG_zh_Hans=y`，已启用包的中文翻译自动编入；`files/etc/config/luci` 中 `lang` 为 `auto`，按浏览器语言自动选择
 
