@@ -24,7 +24,6 @@ config internal ccache
 
 config internal themes
 	option Maofan /luci-static/maofan
-	option Carbon /luci-static/carbon
 	option Lusion /luci-static/lusion
 
 config internal apply
