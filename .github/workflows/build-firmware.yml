@@ -217,7 +217,7 @@ jobs:
       # ccache 加速：按内容校验编译器，避免每次 runner 重建工具链导致 mtime 变化使缓存失效
       CCACHE_COMPILERCHECK: content
       CCACHE_SLOPPINESS: file_macro,locale,time_macros
-      CCACHE_MAXSIZE: 3G
+      CCACHE_MAXSIZE: 6G
     steps:
       - name: 准备 /mnt 编译盘
         run: |
@@ -310,7 +310,7 @@ jobs:
             /mnt/wrt/repo/dl
             /mnt/wrt/repo/.ccache
           # 所有并行机型共用一份缓存：key 带 run_id + run_attempt，每次运行写入新版本，
-          # 仅首个机型在构建成功后保存，cleanup 只保留最近 1 份，避免顶到 10G 仓库缓存上限。
+          # 仅轮换选中的机型在构建成功后保存，cleanup 只保留最近 1 份，避免顶到 10G 仓库缓存上限。
           key: zwrt-shared-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             zwrt-shared-
@@ -775,7 +775,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       KEEP_ART: '5'
       KEEP_REL: '5'
-      # 共享 dl + ccache 缓存只留最近 1 份（单份约 3~5G，远低于 10G 仓库缓存上限）
+      # 共享 dl + ccache 缓存只留最近 1 份（ccache 上限 6G，压缩后仍低于 10G 仓库缓存上限）
       KEEP_CACHE: '1'
       DEVICES: ${{ needs.prepare.outputs.devices }}
     steps:

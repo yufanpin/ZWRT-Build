@@ -226,7 +226,7 @@ immortalwrt-<版本号>-<时间戳>-zte-zx279133-star_sg350h-initramfs.itb
 
 - Actions artifact：30 天，每个机型保留最近 5 次
 - Release：每个机型自动保留最近 5 次
-- Actions 缓存：所有机型共享一份 `dl + ccache` 缓存，只保留最近 1 份；旧版按机型拆分的 `dl-*` / `ccache-*` 缓存会被自动清理
+- Actions 缓存：所有机型共享一份 `dl + ccache` 缓存，只保留最近 1 份；ccache 容量上限 6G；旧版按机型拆分的 `dl-*` / `ccache-*` 缓存会被自动清理
 
 ---
 
